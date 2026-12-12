@@ -129,14 +129,75 @@ function fitScale(p) {
   return clamp((p.container.clientWidth - 36) / (page.viewport.width / page.scale), 0.25, 4);
 }
 
-function changeZoom(p, value, independent = false) {
+function wheelZoomFactor(e) {
+  let dy = e.deltaY;
+  if (e.deltaMode === 1) dy *= 33;
+  else if (e.deltaMode === 2) dy *= 300;
+  if (!dy) return 1;
+  // 鼠标滚轮大步进保持每格约 10% 对称倍率；触控板小 deltaY 捏合走连续平滑指数步进
+  if (Math.abs(dy) >= 40) return Math.pow(1.1, clamp(-dy / 100, -2, 2));
+  return Math.exp(clamp(-dy * 0.004, -0.18, 0.18));
+}
+
+function captureZoomAnchor(pane, viewX, viewY) {
+  if (!pane.doc) return null;
+  const cRect = pane.container.getBoundingClientRect();
+  const vx = clamp(viewX, 0, pane.container.clientWidth);
+  const vy = clamp(viewY, 0, pane.container.clientHeight);
+  const clientX = cRect.left + vx;
+  const clientY = cRect.top + vy;
+
+  let bestIndex = -1;
+  let bestRect = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < pane.doc.numPages; i++) {
+    const pRect = pane.viewer.getPageView(i)?.div?.getBoundingClientRect();
+    if (!pRect || pRect.width <= 0 || pRect.height <= 0) continue;
+    if (clientY >= pRect.top && clientY <= pRect.bottom) {
+      bestIndex = i;
+      bestRect = pRect;
+      break;
+    }
+    const dist = clientY < pRect.top ? pRect.top - clientY : clientY - pRect.bottom;
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIndex = i;
+      bestRect = pRect;
+    }
+  }
+  if (bestIndex < 0 || !bestRect) return null;
+  return {
+    pageIndex: bestIndex,
+    relX: (clientX - bestRect.left) / bestRect.width,
+    relY: (clientY - bestRect.top) / bestRect.height,
+    viewX: vx,
+    viewY: vy,
+  };
+}
+
+function applyZoomAnchor(pane, anchor) {
+  if (!pane.doc || !anchor) return;
+  const pRect = pane.viewer.getPageView(anchor.pageIndex)?.div?.getBoundingClientRect();
+  if (!pRect || pRect.width <= 0 || pRect.height <= 0) return;
+  const cRect = pane.container.getBoundingClientRect();
+  const currX = pRect.left + anchor.relX * pRect.width;
+  const currY = pRect.top + anchor.relY * pRect.height;
+  const wantX = cRect.left + anchor.viewX;
+  const wantY = cRect.top + anchor.viewY;
+  const nextLeft = pane.container.scrollLeft + (currX - wantX);
+  const nextTop = pane.container.scrollTop + (currY - wantY);
+  setScroll(pane, nextTop, nextLeft);
+  pane.viewer.update();
+}
+
+function changeZoom(p, value, independent = false, pointerAnchor = null) {
   if (!p.doc) return;
   active = p.id;
   const syncEnabled = $('#sync-zoom').checked && !independent && !altDown;
   const targets = syncEnabled ? panes.filter(x => x.doc) : [p];
-  for (const t of targets) t.muteUntil = performance.now() + 250;
 
   if (value === 'page-width') {
+    for (const t of targets) t.muteUntil = performance.now() + 250;
     for (const t of targets) {
       t.viewer.currentScaleValue = fitScale(t);
     }
@@ -144,11 +205,38 @@ function changeZoom(p, value, independent = false) {
     const prevScale = p.viewer.currentScale || 1;
     const nextScale = clamp(value, 0.25, 4);
     const ratio = nextScale / prevScale;
-    p.viewer.currentScaleValue = nextScale;
+    const nextByPane = new Map();
+    let anyChanged = false;
+    for (const t of targets) {
+      const current = t.viewer.currentScale || prevScale;
+      const targetNext = t === p ? nextScale : clamp(current * ratio, 0.25, 4);
+      nextByPane.set(t, targetNext);
+      if (Math.abs(targetNext - current) >= 1e-4) anyChanged = true;
+    }
+    if (pointerAnchor && !anyChanged) return;
+
+    for (const t of targets) t.muteUntil = performance.now() + 250;
+
+    const anchors = new Map();
+    if (pointerAnchor) {
+      for (const t of targets) {
+        const current = t.viewer.currentScale || prevScale;
+        if (Math.abs(nextByPane.get(t) - current) < 1e-4) continue;
+        const vx = t === p ? pointerAnchor.viewX : pointerAnchor.normX * t.container.clientWidth;
+        const vy = t === p ? pointerAnchor.viewY : pointerAnchor.normY * t.container.clientHeight;
+        const anchor = captureZoomAnchor(t, vx, vy);
+        if (anchor) anchors.set(t, anchor);
+      }
+    }
+
+    p.viewer.currentScaleValue = nextByPane.get(p);
     for (const t of targets) {
       if (t !== p) {
-        t.viewer.currentScale = clamp((t.viewer.currentScale || prevScale) * ratio, 0.25, 4);
+        t.viewer.currentScale = nextByPane.get(t);
       }
+    }
+    for (const [t, anchor] of anchors) {
+      applyZoomAnchor(t, anchor);
     }
   }
 
@@ -409,7 +497,14 @@ function createPane(id, title) {
     p.muteUntil = 0;
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
-      changeZoom(p, clamp(viewer.currentScale * (e.deltaY > 0 ? 0.9 : 1.1), 0.25, 4), e.altKey);
+      const factor = wheelZoomFactor(e);
+      if (factor === 1) return;
+      const cRect = container.getBoundingClientRect();
+      const viewX = clamp(e.clientX - cRect.left, 0, container.clientWidth);
+      const viewY = clamp(e.clientY - cRect.top, 0, container.clientHeight);
+      const normX = container.clientWidth > 0 ? viewX / container.clientWidth : 0.5;
+      const normY = container.clientHeight > 0 ? viewY / container.clientHeight : 0.5;
+      changeZoom(p, clamp(viewer.currentScale * factor, 0.25, 4), e.altKey, { viewX, viewY, normX, normY });
     }
   }, { passive: false });
 

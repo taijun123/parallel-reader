@@ -175,3 +175,141 @@ test('reading mode expands both panes and preserves reading position and synchro
   await page.getByRole('button', { name: '退出阅读模式' }).click();
   await expect(page.locator('.app-header')).toBeVisible();
 });
+
+test('Ctrl+wheel zooms around pointer position in both panes and supports Alt independent zoom', async ({ page }) => {
+  await openPair(page);
+  const leftZoom = page.getByRole('textbox', { name: '原文缩放百分比' });
+  const rightZoom = page.getByRole('textbox', { name: '译文缩放百分比' });
+  await leftZoom.fill('140%');
+  await leftZoom.press('Tab');
+  await page.waitForTimeout(250);
+
+  const samplePoint = (paneId, normX, normY) => page.evaluate(({ id, nx, ny }) => {
+    const c = document.querySelector(`#pane-${id} .viewer-container`);
+    const cr = c.getBoundingClientRect();
+    const cx = cr.left + cr.width * nx;
+    const cy = cr.top + cr.height * ny;
+    const pages = [...c.querySelectorAll('.page')];
+    for (let i = 0; i < pages.length; i++) {
+      const pr = pages[i].getBoundingClientRect();
+      if (cy >= pr.top && cy <= pr.bottom) {
+        return { page: i, relX: (cx - pr.left) / pr.width, relY: (cy - pr.top) / pr.height, cx, cy };
+      }
+    }
+    return null;
+  }, { id: paneId, nx: normX, ny: normY });
+
+  const pointPixelAfter = (paneId, snap, normX, normY) => page.evaluate(({ id, s, nx, ny }) => {
+    const c = document.querySelector(`#pane-${id} .viewer-container`);
+    const cr = c.getBoundingClientRect();
+    const pr = c.querySelectorAll('.page')[s.page].getBoundingClientRect();
+    return {
+      dx: (pr.left + s.relX * pr.width) - (cr.left + cr.width * nx),
+      dy: (pr.top + s.relY * pr.height) - (cr.top + cr.height * ny),
+    };
+  }, { id: paneId, s: snap, nx: normX, ny: normY });
+
+  const nx = 0.78;
+  const ny = 0.72;
+  const snap0 = await samplePoint(0, nx, ny);
+  const snap1 = await samplePoint(1, nx, ny);
+  expect(snap0).toBeTruthy();
+  expect(snap1).toBeTruthy();
+
+  // 使用与真实缩放中心一致的视口坐标悬停并按住 Ctrl 滚轮放大
+  await page.mouse.move(snap0.cx, snap0.cy);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -100);
+  await page.waitForTimeout(200);
+  await page.keyboard.up('Control');
+
+  await expect(leftZoom).toHaveValue('154%');
+  await expect(rightZoom).toHaveValue('154%');
+  const errIn0 = await pointPixelAfter(0, snap0, nx, ny);
+  const errIn1 = await pointPixelAfter(1, snap1, nx, ny);
+  expect(Math.abs(errIn0.dx)).toBeLessThanOrEqual(2);
+  expect(Math.abs(errIn0.dy)).toBeLessThanOrEqual(2);
+  expect(Math.abs(errIn1.dx)).toBeLessThanOrEqual(2);
+  expect(Math.abs(errIn1.dy)).toBeLessThanOrEqual(2);
+
+  // 滚轮缩小同样应围绕同一位置缩回且无漂移
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, 100);
+  await page.waitForTimeout(200);
+  await page.keyboard.up('Control');
+  await expect(leftZoom).toHaveValue('140%');
+  const errOut0 = await pointPixelAfter(0, snap0, nx, ny);
+  const errOut1 = await pointPixelAfter(1, snap1, nx, ny);
+  expect(Math.abs(errOut0.dx)).toBeLessThanOrEqual(2);
+  expect(Math.abs(errOut0.dy)).toBeLessThanOrEqual(2);
+  expect(Math.abs(errOut1.dx)).toBeLessThanOrEqual(2);
+  expect(Math.abs(errOut1.dy)).toBeLessThanOrEqual(2);
+
+  // Alt + Ctrl + 滚轮仅在左栏生效，右栏缩放与滚动不变
+  const rightBefore = await page.locator('#pane-1 .viewer-container').evaluate(el => ({
+    top: el.scrollTop,
+    left: el.scrollLeft,
+  }));
+  await page.keyboard.down('Alt');
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -100);
+  await page.waitForTimeout(200);
+  await page.keyboard.up('Control');
+  await page.keyboard.up('Alt');
+
+  await expect(leftZoom).toHaveValue('154%');
+  await expect(rightZoom).toHaveValue('140%');
+  const rightAfter = await page.locator('#pane-1 .viewer-container').evaluate(el => ({
+    top: el.scrollTop,
+    left: el.scrollLeft,
+  }));
+  expect(rightAfter).toEqual(rightBefore);
+});
+
+test('Ctrl+wheel supports continuous trackpad pinch steps and avoids drift at zoom bounds', async ({ page }) => {
+  await openPair(page);
+  const leftZoom = page.getByRole('textbox', { name: '原文缩放百分比' });
+  await leftZoom.fill('100%');
+  await leftZoom.press('Tab');
+  await page.waitForTimeout(150);
+
+  // 模拟触控板小幅捏合 deltaY = -5（约 2% 平滑变化，而非鼠标滚轮的 10%）
+  await page.locator('#pane-0 .viewer-container').evaluate(c => {
+    const r = c.getBoundingClientRect();
+    c.dispatchEvent(new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: true,
+      deltaY: -5,
+      clientX: r.left + r.width * 0.65,
+      clientY: r.top + r.height * 0.5,
+    }));
+  });
+  await page.waitForTimeout(150);
+  await expect(leftZoom).toHaveValue('102%');
+
+  // 已达到 400% 上限时继续 Ctrl+滚轮放大，不应导致滚动位置漂移
+  await leftZoom.fill('400%');
+  await leftZoom.press('Tab');
+  await page.waitForTimeout(200);
+  await page.locator('#pane-0 .viewer-container').evaluate(c => {
+    c.scrollTop = 180;
+    c.scrollLeft = 120;
+  });
+  const locked = await page.locator('#pane-0 .viewer-container').evaluate(c => ({ top: c.scrollTop, left: c.scrollLeft }));
+  await page.locator('#pane-0 .viewer-container').evaluate(c => {
+    const r = c.getBoundingClientRect();
+    c.dispatchEvent(new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: true,
+      deltaY: -100,
+      clientX: r.left + r.width * 0.8,
+      clientY: r.top + r.height * 0.8,
+    }));
+  });
+  await page.waitForTimeout(150);
+  await expect(leftZoom).toHaveValue('400%');
+  const afterClamp = await page.locator('#pane-0 .viewer-container').evaluate(c => ({ top: c.scrollTop, left: c.scrollLeft }));
+  expect(afterClamp).toEqual(locked);
+});

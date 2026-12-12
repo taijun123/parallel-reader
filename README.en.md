@@ -18,7 +18,7 @@ Open an original paper in the left pane and its translation (or a revised draft)
 
 - **New App Icon & Calm Reading UI**: Replaced the app icon with the new symmetrical wing mark across the Windows binary, installer, and web UI; redesigned a compact single-row top bar and dual pane headers; added **Light / Warm Paper / Dark** themes (with an optional PDF dark invert filter) and auto-collapsing narrow-screen sidebar drawer (`<=860px`).
 - **1:1 Source–Translation File Pairing & Session Restore**: Added three pairing flows—smart suggestions (`_zh` / `_cn` / `中文版` suffixes, matching arXiv IDs, and same-folder EN+ZH pairs awaiting user confirmation), one-click **"Pair Current Two" (`关联当前两份`)** in the top bar, and manual / drag-and-drop pairing. Paired cards open both panes together, support renaming, swapping, and unbinding, and automatically remember per-pair pages, scroll offsets, zoom scales, and alignment across restarts.
-- **HCI & Reader Enhancements**: Direct PDF import into the selected folder; file/folder rename, move, and non-PDF-safe delete confirmation; strict 1:1 equal-width panes; explicit **Hand Pan (`H`) vs. Text Select (`V`)** toggle; relative-ratio zoom sync and keyboard shortcuts (`Ctrl+Wheel`, `Ctrl+±`, `Ctrl+0`); in-app **PDF Search (`Ctrl+F`)** with pane scope and match highlights; built-in **Chapter Outline / TOC drawer** per pane; password dialog for encrypted PDFs; global `Ctrl+Z` mark undo; and filtered Markdown export.
+- **HCI & Reader Enhancements**: Direct PDF import into the selected folder; file/folder rename, move, and non-PDF-safe delete confirmation; strict 1:1 equal-width panes; explicit **Hand Pan (`H`) vs. Text Select (`V`)** toggle; **Zoom-to-Cursor (`Ctrl+Wheel` & trackpad pinch)** with matching relative-coordinate anchoring across synced panes, relative-ratio zoom sync, and keyboard shortcuts (`Ctrl+±`, `Ctrl+0`); in-app **PDF Search (`Ctrl+F`)** with pane scope and match highlights; built-in **Chapter Outline / TOC drawer** per pane; password dialog for encrypted PDFs; global `Ctrl+Z` mark undo; and filtered Markdown export.
 - **Windows Port-Conflict Fix**: Switched the embedded local server ports out of Windows' dynamic/Hyper-V excluded range (`49152–65535`) to `41373–41377` with automatic `PORT=0` fallback and clearer startup diagnostics.
 
 ## Page 6 in the original, page 9 in the translation
@@ -60,8 +60,8 @@ To link those two passages:
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl` + wheel / `Ctrl` + `+` `-` | Zoom active pane, or both panes proportionally when zoom sync is enabled |
-| `Ctrl+0` | Fit page to current pane width |
+| `Ctrl` + wheel / trackpad pinch | Zoom centered at cursor position (mirrors the same relative viewport point across synced panes) |
+| `Ctrl` + `+` `-` / `Ctrl+0` | Step zoom active/synced panes / Fit page to current pane width |
 | `Ctrl+F` | Open in-document PDF search |
 | `H` / `V` | Switch between Hand Pan mode and Text Select mode |
 | Hold `Alt` + scroll / zoom | Temporarily adjust only the active pane while sync is enabled |

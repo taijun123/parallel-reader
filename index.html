@@ -1,33 +1,141 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light" data-pdf-dark-filter="false">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f0f1f9" />
+    <meta name="theme-color" content="#f3f5f4" />
     <title>对读 · 双栏 PDF 阅读器</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%236550e7'/%3E%3Cpath d='M11 10h7v20h-7zm11 0h7v20h-7z' fill='white'/%3E%3C/svg%3E" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
   </head>
   <body>
     <header class="app-header">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 4q5-2 9 2 4-4 9-2v15q-5-2-9 1-4-3-9-1zM12 6v14"/></svg></span><h1>对读</h1><span class="brand-caption">双栏 PDF 阅读器</span></div>
-      <div class="header-actions"><span class="local-badge"><i></i>文件仅在本机读取</span><button id="reading-mode" class="quiet" aria-pressed="false" aria-controls="workspace" title="收起工具栏，扩大阅读区域">阅读模式</button><button id="help" class="quiet">使用说明 <span class="keycap">?</span></button></div>
+      <div class="header-left">
+        <button id="library-toggle" class="icon-btn" type="button" aria-expanded="true" aria-controls="library" title="收起/展开文档目录 (Ctrl+B)" aria-label="收起或展开文档目录">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        </button>
+        <div class="brand">
+          <img class="brand-icon" src="/app-icon.png" alt="" width="26" height="26" />
+          <h1>对读</h1>
+        </div>
+      </div>
+
+      <div class="header-center" role="toolbar" aria-label="阅读联动与工具">
+        <label class="switch-label"><input id="sync-scroll" type="checkbox" checked /><span class="switch"></span><span>同步滚动</span></label>
+        <label class="switch-label"><input id="sync-zoom" type="checkbox" checked /><span class="switch"></span><span>同步缩放</span></label>
+        <select id="sync-mode" aria-label="滚动同步方式">
+          <option value="page">按页位置</option>
+          <option value="progress">按全文进度</option>
+        </select>
+        <button id="align" class="quiet" type="button" title="先分别滚到对应段落，再将两处位置设为同步起点">对齐当前位置</button>
+        <button id="swap-panes" class="quiet" type="button" title="互换左右两栏当前打开的文档" disabled>左右互换</button>
+        <button id="pair-current" class="pair-cta" type="button" hidden title="将当前左栏原文与右栏译文关联为一组对读文件">关联当前两份</button>
+        <span id="active-pair-pill" class="active-pair-pill" hidden></span>
+        <span class="tool-sep" aria-hidden="true"></span>
+        <div class="mode-segment" role="group" aria-label="交互模式">
+          <button id="tool-select" type="button" aria-pressed="true" title="文本选择与划词批注 (V)">选择</button>
+          <button id="tool-hand" type="button" aria-pressed="false" title="抓手拖拽页面 (H)">抓手</button>
+        </div>
+        <button id="open-search" class="icon-btn" type="button" title="文内搜索 (Ctrl+F)" aria-label="文内搜索">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
+        </button>
+        <button id="global-undo" class="icon-btn" type="button" disabled title="撤销最近一次批注操作 (Ctrl+Z)" aria-label="撤销标注">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5-5 5 5 5m-5-5h12a5 5 0 0 1 0 10h-4"/></svg>
+        </button>
+      </div>
+
+      <div class="header-right">
+        <div class="theme-menu-wrap">
+          <button id="theme-toggle" class="icon-btn" type="button" aria-expanded="false" aria-haspopup="true" title="切换界面主题与护眼模式" aria-label="切换主题">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+          </button>
+          <div id="theme-popover" class="theme-popover" hidden role="menu" aria-label="主题选择">
+            <div class="theme-popover-title">界面主题</div>
+            <div class="theme-options" role="radiogroup" aria-label="配色方案">
+              <button type="button" class="theme-option" data-theme-choice="light" aria-checked="true">清亮浅色</button>
+              <button type="button" class="theme-option" data-theme-choice="warm" aria-checked="false">暖纸护眼</button>
+              <button type="button" class="theme-option" data-theme-choice="dark" aria-checked="false">深夜暗色</button>
+            </div>
+            <label id="pdf-dark-filter-row" class="theme-filter-row" hidden>
+              <input id="pdf-dark-filter" type="checkbox" />
+              <span>纸面深色反色（暗色生效）</span>
+            </label>
+          </div>
+        </div>
+        <button id="help" class="icon-btn" type="button" title="使用说明与快捷键" aria-label="使用说明">?</button>
+        <button id="reading-mode" class="primary reading-btn" type="button" aria-pressed="false" aria-controls="workspace" title="专注阅读模式 (F11 / Ctrl+Shift+F)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5"/></svg>
+          <span>专注阅读</span>
+        </button>
+      </div>
     </header>
-    <section class="syncbar" aria-label="同步设置">
-      <div class="sync-title"><span class="link-icon" aria-hidden="true">⇄</span><span>阅读联动</span></div>
-      <label class="switch-label"><input id="sync-scroll" type="checkbox" checked /><span class="switch"></span>同步滚动</label>
-      <label class="switch-label"><input id="sync-zoom" type="checkbox" checked /><span class="switch"></span>同步缩放</label>
-      <span class="divider"></span>
-      <select id="sync-mode" aria-label="滚动同步方式"><option value="page">按页位置</option><option value="progress">按全文进度</option></select>
-      <button id="align" class="quiet" title="先分别滚到对应段落，再将两处位置设为同步起点">对齐当前位置</button>
-      <span class="sync-hint">按住 <kbd>Alt</kbd> 可临时独立操作</span>
-    </section>
-    <main id="workspace" class="workspace" aria-label="双栏阅读区"></main>
-    <button id="exit-reading-mode" class="reading-exit" hidden title="退出阅读模式（Esc）">退出阅读模式 <kbd>Esc</kbd></button>
-    <footer><span id="status" role="status">打开原文和译文，开始对照阅读</span><span class="footer-right">文件保存在本机</span></footer>
+
+    <div id="search-bar" class="search-bar" hidden role="search" aria-label="文内搜索">
+      <input id="search-input" type="search" placeholder="输入关键字搜索 PDF 内容…" aria-label="搜索关键字" />
+      <select id="search-scope" aria-label="搜索范围">
+        <option value="both">双栏</option>
+        <option value="active">当前栏</option>
+        <option value="0">左栏原文</option>
+        <option value="1">右栏译文</option>
+      </select>
+      <span id="search-count" class="search-count">0 / 0</span>
+      <button id="search-prev" class="icon-btn" type="button" title="上一处 (Shift+Enter)" aria-label="上一处匹配">↑</button>
+      <button id="search-next" class="icon-btn" type="button" title="下一处 (Enter)" aria-label="下一处匹配">↓</button>
+      <button id="search-close" class="icon-btn" type="button" title="关闭搜索 (Esc)" aria-label="关闭搜索">×</button>
+    </div>
+
+    <div id="reader-layout" class="reader-layout">
+      <aside id="library" class="library" aria-label="文档目录"></aside>
+      <div class="reader-main">
+        <main id="workspace" class="workspace" aria-label="双栏阅读区"></main>
+        <footer>
+          <span id="status" role="status">打开原文和译文，开始对照阅读</span>
+          <span class="footer-right">按住 <kbd>Alt</kbd> 独立操作 · <kbd>H</kbd> 抓手 · <kbd>Ctrl+F</kbd> 搜索 · <kbd>Ctrl+0</kbd> 适应宽度</span>
+        </footer>
+      </div>
+    </div>
+
+    <button id="exit-reading-mode" class="reading-exit" hidden title="退出专注阅读 (Esc)">退出阅读模式 <kbd>Esc</kbd></button>
     <div id="toast" role="status" class="toast" hidden></div>
-    <dialog id="help-dialog"><form method="dialog"><button class="dialog-close" aria-label="关闭使用说明">×</button></form><span class="eyebrow">双栏阅读</span><h2>把两份文档放在一起</h2><ol><li>先选择存放文件夹，再导入 PDF，也可直接拖入并选择文件夹。</li><li>在文档目录点击“左栏”或“右栏”，打开已保存的 PDF；点击“移动”可更换文件夹。</li><li>打开同步开关后，在任意一侧滚动或缩放，另一侧会跟随。</li><li>译文排版不同？先关闭同步滚动，分别找到对应段落，点击“对齐当前位置”，再打开同步。</li><li>选中文字后可添加标注，也可用栏内工具添加区域标注或书签。侧栏“批注”可回到标记位置，或导出标注。</li></ol><div class="help-note"><p><b>按页位置</b>适合页码基本对应的文档；<b>按全文进度</b>适合页数差异较大的文档。</p><p>按住 <kbd>Alt</kbd> 临时独立操作。<kbd>Ctrl</kbd> + 滚轮缩放鼠标所在的一栏。两项同步可以分别关闭。</p><p>导入的 PDF 保存在本地文档库，原文件保留。刷新后可从目录重新打开。</p></div><button id="help-done" class="primary">开始阅读</button></dialog>
+
+    <dialog id="help-dialog">
+      <form method="dialog"><button class="dialog-close" aria-label="关闭使用说明">×</button></form>
+      <span class="eyebrow">对读 · 双栏 PDF 阅读器</span>
+      <h2>快速上手与快捷键</h2>
+      <ol>
+        <li><b>导入与整理</b>：先在左侧选中目标文件夹，点击“导入 PDF”即可直接复制到本地库；也可以把 PDF 直接拖入左栏或右栏。</li>
+        <li><b>原译文关联</b>：左右栏同时打开文档后点击顶栏“关联当前两份”，或在文档库点击“配对”/拖放文件叠放配对，也可一键确认系统识别的配对建议。关联后单击配对卡片即可双栏打开并恢复上次阅读进度。</li>
+        <li><b>错位对齐与同步缩放</b>：排版不一致时可先关“同步滚动”，分别滚到对应段落后点击“对齐当前位置”，再恢复联动；“同步缩放”按相对比例调整，适应不同版面尺寸。</li>
+        <li><b>抓手、搜索与大纲</b>：按 <kbd>H</kbd> 切换到抓手模式可平滑拖动页面（按 <kbd>V</kbd> 切回文本选择）；点击栏头目录图标可查看 PDF 章节大纲。</li>
+        <li><b>跨栏批注与导出</b>：选中文字可高亮、划线、批注；在批注编辑中可关联另一栏对应译句，并在“批注”面板一键成对跳转或按筛选范围导出 Markdown。</li>
+      </ol>
+      <div class="help-shortcuts">
+        <div><kbd>Ctrl</kbd> + 滚轮 / <kbd>Ctrl</kbd> + <kbd>+</kbd><kbd>-</kbd><span>缩放页面（<kbd>Ctrl+0</kbd> 适应宽度）</span></div>
+        <div><kbd>Ctrl</kbd> + <kbd>F</kbd><span>打开文内文字搜索</span></div>
+        <div><kbd>H</kbd> / <kbd>V</kbd><span>切换抓手拖拽 / 文本选择模式</span></div>
+        <div><kbd>按住 Alt</kbd> + 滚轮 / 缩放<span>临时单独操作当前栏</span></div>
+        <div><kbd>←</kbd> <kbd>→</kbd> / <kbd>PgUp</kbd> <kbd>PgDn</kbd><span>当前栏上一页 / 下一页</span></div>
+        <div><kbd>Ctrl</kbd> + <kbd>Z</kbd><span>撤销最近一次批注操作</span></div>
+        <div><kbd>F11</kbd> / <kbd>Esc</kbd><span>进入或退出专注阅读模式</span></div>
+      </div>
+      <div class="dialog-actions"><button id="help-done" class="primary">开始阅读</button></div>
+    </dialog>
+
+    <dialog id="password-dialog" aria-labelledby="password-dialog-title">
+      <form id="password-form">
+        <h2 id="password-dialog-title">输入 PDF 密码</h2>
+        <p id="password-dialog-desc" class="dialog-hint"></p>
+        <div class="password-input-row">
+          <input id="password-input" type="password" autocomplete="off" placeholder="请输入文档打开密码" required />
+          <button id="password-toggle-vis" type="button" class="quiet">显示</button>
+        </div>
+        <p id="password-error" class="dialog-error" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="password-cancel" type="button" class="quiet">取消</button>
+          <button type="submit" class="primary">打开文档</button>
+        </div>
+      </form>
+    </dialog>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
-
-

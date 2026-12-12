@@ -1,6 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
-import { lstat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { getDatabase } from './db.mjs';
 
 const types = new Set(['highlight', 'underline', 'note', 'bookmark', 'area']);
 const colors = new Set(['yellow', 'mint', 'purple', 'pink']);
@@ -43,25 +41,6 @@ async function readChange(req) {
 }
 
 export function createMarksStore(root) {
-  let db;
-  async function connect() {
-    if (db) return db;
-    const path = join(root, '.parallel-reader.sqlite');
-    for (const name of [root, path, path + '-journal', path + '-wal', path + '-shm']) {
-      const info = await lstat(name).catch(e => { if (e.code !== 'ENOENT') throw e; });
-      if (info?.isSymbolicLink()) throw error('批注库路径无效', 403);
-    }
-    if (db) return db;
-    const connection = new DatabaseSync(path);
-    try {
-      connection.exec(`PRAGMA busy_timeout=3000;
-        CREATE TABLE IF NOT EXISTS marks (id TEXT PRIMARY KEY, body TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
-        INSERT OR IGNORE INTO meta VALUES ('revision',0);`);
-    } catch (e) { connection.close(); throw e; }
-    db = connection;
-    return db;
-  }
   function snapshot(conn) {
     return {
       revision: conn.prepare("SELECT value FROM meta WHERE key='revision'").get().value,
@@ -69,9 +48,9 @@ export function createMarksStore(root) {
     };
   }
   return async function access(req) {
-    if (!['GET','POST'].includes(req.method)) throw error('不支持的批注操作', 405);
+    if (!['GET', 'POST'].includes(req.method)) throw error('不支持的批注操作', 405);
     const change = req.method === 'POST' ? await readChange(req) : null;
-    const conn = await connect();
+    const conn = await getDatabase(root);
     conn.exec(change ? 'BEGIN IMMEDIATE' : 'BEGIN');
     try {
       if (change) {

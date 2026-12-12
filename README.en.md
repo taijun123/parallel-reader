@@ -14,6 +14,13 @@ Open an original paper in the left pane and its translation (or a revised draft)
 
 ![An English paper and its Chinese translation side by side, with a pair of linked annotations in the sidebar](assets/reading-workspace.png)
 
+## What's New
+
+- **New App Icon & Calm Reading UI**: Replaced the app icon with the new symmetrical wing mark across the Windows binary, installer, and web UI; redesigned a compact single-row top bar and dual pane headers; added **Light / Warm Paper / Dark** themes (with an optional PDF dark invert filter) and auto-collapsing narrow-screen sidebar drawer (`<=860px`).
+- **1:1 Source–Translation File Pairing & Session Restore**: Added three pairing flows—smart suggestions (`_zh` / `_cn` / `中文版` suffixes, matching arXiv IDs, and same-folder EN+ZH pairs awaiting user confirmation), one-click **"Pair Current Two" (`关联当前两份`)** in the top bar, and manual / drag-and-drop pairing. Paired cards open both panes together, support renaming, swapping, and unbinding, and automatically remember per-pair pages, scroll offsets, zoom scales, and alignment across restarts.
+- **HCI & Reader Enhancements**: Direct PDF import into the selected folder; file/folder rename, move, and non-PDF-safe delete confirmation; strict 1:1 equal-width panes; explicit **Hand Pan (`H`) vs. Text Select (`V`)** toggle; relative-ratio zoom sync and keyboard shortcuts (`Ctrl+Wheel`, `Ctrl+±`, `Ctrl+0`); in-app **PDF Search (`Ctrl+F`)** with pane scope and match highlights; built-in **Chapter Outline / TOC drawer** per pane; password dialog for encrypted PDFs; global `Ctrl+Z` mark undo; and filtered Markdown export.
+- **Windows Port-Conflict Fix**: Switched the embedded local server ports out of Windows' dynamic/Hyper-V excluded range (`49152–65535`) to `41373–41377` with automatic `PORT=0` fallback and clearer startup diagnostics.
+
 ## Page 6 in the original, page 9 in the translation
 
 When reading a paper alongside its translation, page numbers and paragraph layouts rarely match 1:1. Days later, when you review your highlights, it is tedious to hunt down where the matching sentence was in the other file.
@@ -28,35 +35,40 @@ To link those two passages:
 
 ## Key Features
 
-- **Flexible Dual-Pane Sync & Re-Alignment**
-  - Toggle **scroll sync** and **zoom sync** (`25%`–`400%` or Fit Width) independently.
-  - Switch between **By Page Position** and **By Document Progress** sync modes.
-  - **Align Current Position (`对齐当前位置`)**: When two PDFs have different page counts or formatting, scroll each pane to a matching paragraph and lock in a new sync anchor with one click.
-  - Hold `Alt` to scroll or zoom a single pane temporarily without turning off global sync.
-  - Enter **Reading Mode (`阅读模式`)** to hide toolbars and sidebars for distraction-free reading (`Esc` to exit).
+- **1:1 Source–Translation Pairing & Session Memory**
+  - Auto-suggest matching original/translated pairs in the same folder (`_zh`, `_cn`, arXiv IDs, or bilingual pairs) for explicit one-click confirmation, pair the two currently open files from the top bar, or pair manually / via drag-and-drop.
+  - Click any paired card to load both panes and restore page numbers, scroll offsets, zoom scales, and sync alignment.
+- **Strict 1:1 Dual-Pane Sync, Search, Outline & Themes**
+  - Toggle **scroll sync** and **relative-ratio zoom sync** (`25%`–`400%` or Fit Width) independently; switch between **By Page Position** and **By Document Progress**; click **Align Current Position (`对齐当前位置`)** to lock in a custom offset; hold `Alt` to scroll or zoom one pane temporarily.
+  - Separate **Hand Pan (`H`)** and **Text Select (`V`)** modes, **In-Document Search (`Ctrl+F`)**, per-pane **Chapter Outline / TOC drawer**, **Light / Warm Paper / Dark** themes (plus optional dark-mode PDF inversion), and **Focus Reading Mode (`F11` / `Ctrl+Shift+F`, `Esc` to exit)**.
 - **Rich Annotations & Cross-Pane Linking**
-  - Highlight text, underline passages, attach text notes, draw **rectangle region marks** over figures or scanned pages, and bookmark full pages (`Ctrl + Z` to undo).
-  - Open two different PDFs and manually pair a mark in one pane with a mark in the other. With both documents open, a linked entry takes you to both passages.
-  - Filter annotations by document, color, or mark type in the sidebar.
-- **Local-First Library & Content-Addressed Storage**
-  - Organize PDFs into nested local folders, import several at once, or move them between folders. The limit is 500 MiB per file.
-  - The local database (`.parallel-reader.sqlite`) identifies each PDF by its SHA-256 content hash. Moving the same file between library folders preserves its annotations. A regenerated PDF with a different hash is treated as a separate document.
-  - Supports opening and annotating password-protected (encrypted) PDFs.
+  - Highlight text, underline passages, attach text notes, draw **rectangle region marks** over figures or scanned pages, bookmark pages, switch colors in the mark editor, and use global `Ctrl+Z` undo.
+  - Link a mark in one pane with its counterpart in the other; linked pairs are grouped into paired cards in the sidebar so one click jumps both panes together.
+  - Filter annotations by document, color, or mark type and export filtered Markdown or an annotated PDF copy.
+- **Local-First Library & Encrypted PDFs**
+  - Import PDFs directly into the selected folder (up to 500 MiB per file), create nested folders, rename or move items, and safely delete library copies with protection against folders containing non-PDF files.
+  - Annotations (`marks`), source–translation pairs (`pairs`), and session state (`app_state`) are stored locally in `.parallel-reader.sqlite` with SHA-256 document identity and backward compatibility.
+  - Open and annotate password-protected PDFs through the built-in password prompt.
 
 ![The local library with folder controls and buttons to open a document in either pane](assets/document-library.png)
 
 - **Structured Exports**
-  - **Markdown Export**: Keeps linked original excerpts, translated excerpts, and your personal notes grouped together in clean Markdown blocks.
+  - **Markdown Export**: Keeps linked original excerpts, translated excerpts, and personal notes grouped together, strictly respecting active sidebar filters.
   - **Annotated PDF Copy**: Save an annotated copy of either PDF without altering the original file. For encrypted PDFs, Markdown is the available annotation export format.
 
 ## Keyboard shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| Hold `Alt` while scrolling or zooming | Adjust only the active pane while sync is enabled |
-| `Ctrl` + mouse wheel | Zoom the active pane, or both panes when zoom sync is enabled |
+| `Ctrl` + wheel / `Ctrl` + `+` `-` | Zoom active pane, or both panes proportionally when zoom sync is enabled |
+| `Ctrl+0` | Fit page to current pane width |
+| `Ctrl+F` | Open in-document PDF search |
+| `H` / `V` | Switch between Hand Pan mode and Text Select mode |
+| Hold `Alt` + scroll / zoom | Temporarily adjust only the active pane while sync is enabled |
+| `←` `→` / `PgUp` `PgDn` | Previous / next page in the active pane |
+| `Ctrl+B` | Collapse or expand the document library sidebar |
 | `Ctrl+Z` | Undo the last annotation action |
-| `Esc` | Exit Reading Mode |
+| `F11` / `Ctrl+Shift+F` | Toggle Focus Reading Mode (`Esc` also exits) |
 
 <a id="install"></a>
 

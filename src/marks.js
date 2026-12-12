@@ -80,12 +80,14 @@ async function marksRequest(body) {
   return response.json();
 }
 
-export function setupMarks({ panes, notify, jump }) {
+export function setupMarks({ panes, notify, jump, isHandMode, onExitHandMode }) {
   let marks = [], revision = -1, color = 'yellow', selected = null, linkSource = null;
   let ready = false, busy = false, areaPane = null, drag = null;
   let selectionFrame = 0, pointerSelecting = false;
   const undoStack = [];
   const supportsClipboard = navigator.clipboard?.writeText;
+  const globalUndoBtn = document.querySelector('#global-undo');
+
   const toolbar = document.createElement('div');
   toolbar.className = 'mark-selection-toolbar';
   toolbar.setAttribute('role', 'toolbar');
@@ -98,7 +100,6 @@ export function setupMarks({ panes, notify, jump }) {
     <span class="mark-swatches">${Object.entries(colors).map(([id, label]) => `
       <button type="button" class="mark-swatch" data-mark-color="${id}" title="${label}" aria-label="${label}" aria-pressed="${id === color}"></button>`).join('')}</span>
     <button type="button" data-mark-action="copy">复制</button>`;
-  // Keep the browser selection alive when pointing at the toolbar.
   toolbar.addEventListener('pointerdown', event => event.preventDefault());
   document.body.append(toolbar);
 
@@ -107,8 +108,15 @@ export function setupMarks({ panes, notify, jump }) {
   dialog.innerHTML = `<form>
     <h2 id="mark-editor-title"></h2>
     <p class="mark-editor-text" hidden></p>
-    <label>颜色<select name="markColor">${Object.entries(colors).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
-    <label>备注<textarea name="markNote" rows="4" maxlength="10000"></textarea></label>
+    <div class="mark-editor-field">
+      <span>颜色</span>
+      <input type="hidden" name="markColor" value="yellow" />
+      <div class="mark-editor-swatches" role="radiogroup" aria-label="批注颜色">
+        ${Object.entries(colors).map(([id, label]) => `
+          <button type="button" class="mark-swatch" data-edit-color="${id}" data-mark-color="${id}" title="${label}" aria-label="${label}" aria-pressed="false"></button>`).join('')}
+      </div>
+    </div>
+    <label class="mark-editor-field"><span>备注</span><textarea name="markNote" rows="4" maxlength="10000"></textarea></label>
     <div class="mark-editor-actions">
       <button type="button" data-mark-edit="delete">删除</button>
       <button type="button" data-mark-edit="link">关联另一栏标注</button>
@@ -122,6 +130,17 @@ export function setupMarks({ panes, notify, jump }) {
   document.body.append(dialog);
   const form = dialog.querySelector('form');
   let editing = null;
+
+  function setDialogColor(value) {
+    form.elements.markColor.value = value;
+    for (const btn of dialog.querySelectorAll('[data-edit-color]')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.editColor === value));
+    }
+  }
+  dialog.querySelector('.mark-editor-swatches').addEventListener('click', event => {
+    const btn = event.target.closest('[data-edit-color]');
+    if (btn) setDialogColor(btn.dataset.editColor);
+  });
 
   const linkBanner = document.createElement('div');
   linkBanner.className = 'mark-link-banner';
@@ -142,7 +161,12 @@ export function setupMarks({ panes, notify, jump }) {
       paintPane(pane);
       refreshControls(pane);
     }
+    updateUndoControl();
     window.dispatchEvent(new CustomEvent('reader-marks-change'));
+  }
+
+  function updateUndoControl() {
+    if (globalUndoBtn) globalUndoBtn.disabled = !ready || busy || !undoStack.length;
   }
 
   function receive(state) {
@@ -158,6 +182,7 @@ export function setupMarks({ panes, notify, jump }) {
     const added = upsert.filter(mark => !previous.some(before => before.id === mark.id));
     busy = true;
     for (const pane of panes) refreshControls(pane);
+    updateUndoControl();
     try {
       receive(await marksRequest({ upsert, remove, revision }));
       if (recordUndo) undoStack.push({ upsert: previous, remove: added.map(mark => mark.id) });
@@ -221,13 +246,12 @@ export function setupMarks({ panes, notify, jump }) {
     const available = ready && Boolean(paneDoc(pane));
     pane.markTools.hidden = !pane.doc;
     const hasBookmark = marks.some(mark => mark.docId === paneDoc(pane) && mark.page === pane.viewer.currentPageNumber && mark.type === 'bookmark');
-    const [bookmark, area, undo] = pane.markTools.querySelectorAll('button');
+    const [bookmark, area] = pane.markTools.querySelectorAll('button');
     bookmark.disabled = area.disabled = !available || busy;
     bookmark.setAttribute('aria-pressed', String(hasBookmark));
     bookmark.title = hasBookmark ? '移除本页书签' : '添加本页书签';
     bookmark.setAttribute('aria-label', bookmark.title);
     area.setAttribute('aria-pressed', String(areaPane === pane));
-    undo.disabled = !ready || busy || !undoStack.length;
   }
 
   function makeMark(pane, data) {
@@ -265,7 +289,7 @@ export function setupMarks({ panes, notify, jump }) {
     const quote = dialog.querySelector('.mark-editor-text');
     quote.textContent = entries.map(entry => entry.text).join('\n');
     quote.hidden = !quote.textContent;
-    form.elements.markColor.value = mark.color;
+    setDialogColor(mark.color);
     form.elements.markNote.value = mark.note || '';
     const other = panes[1 - pane.id];
     const peer = marks.find(candidate => candidate.id === mark.linkedId);
@@ -321,7 +345,7 @@ export function setupMarks({ panes, notify, jump }) {
 
   function updateSelection() {
     selectionFrame = 0;
-    if (pointerSelecting || drag || areaPane || dialog.open || !ready) return;
+    if (pointerSelecting || drag || areaPane || dialog.open || !ready || isHandMode?.()) return;
     const selection = window.getSelection();
     const pane = selection && !selection.isCollapsed && selection.rangeCount &&
       panes.find(candidate => paneDoc(candidate) && candidate.container.contains(selection.anchorNode) && candidate.container.contains(selection.focusNode));
@@ -357,6 +381,7 @@ export function setupMarks({ panes, notify, jump }) {
   });
   document.addEventListener('pointercancel', () => { pointerSelecting = false; });
   window.addEventListener('resize', () => dismissSelection());
+
   toolbar.onclick = async event => {
     const newColor = event.target.dataset.markColor;
     const action = event.target.dataset.markAction;
@@ -388,6 +413,7 @@ export function setupMarks({ panes, notify, jump }) {
       drag = null;
     }
     areaPane = pane;
+    if (pane && isHandMode?.()) onExitHandMode?.();
     for (const candidate of panes) {
       candidate.container.classList.toggle('mark-area-mode', candidate === pane);
       refreshControls(candidate);
@@ -421,15 +447,20 @@ export function setupMarks({ panes, notify, jump }) {
     }
   }
 
+  if (globalUndoBtn) {
+    globalUndoBtn.onclick = () => undo();
+  }
+
   for (const pane of panes) {
     pane.markTools = document.createElement('div');
     pane.markTools.className = 'pane-mark-tools';
     pane.markTools.hidden = true;
     pane.markTools.innerHTML = `
       <button type="button" data-mark-pane="bookmark" aria-label="添加本页书签" title="添加本页书签" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg></button>
-      <button type="button" data-mark-pane="area" aria-label="区域标注" title="区域标注" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5m0 6v5h-5M4 15v5h5"/><path d="M9 9h6v6H9z"/></svg></button>
-      <button type="button" data-mark-pane="undo" aria-label="撤销标注" title="撤销标注"><svg viewBox="0 0 24 24"><path d="m8 5-5 5 5 5m-5-5h12a5 5 0 0 1 0 10h-4"/></svg></button>`;
-    pane.root.querySelector('.file-row').querySelector('.close-file').before(pane.markTools);
+      <button type="button" data-mark-pane="area" aria-label="区域标注" title="区域标注" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5m0 6v5h-5M4 15v5h5"/><path d="M9 9h6v6H9z"/></svg></button>`;
+    const openBtn = pane.root.querySelector('.pane-head-actions .open-button');
+    openBtn.before(pane.markTools);
+
     pane.markTools.onclick = async event => {
       const action = event.target.closest('button')?.dataset.markPane;
       if (action === 'bookmark') {
@@ -440,8 +471,6 @@ export function setupMarks({ panes, notify, jump }) {
         dismissSelection(true);
         setAreaPane(areaPane === pane ? null : pane);
         if (areaPane) notify('在 PDF 页面上拖出要标注的区域');
-      } else if (action === 'undo') {
-        await undo();
       }
     };
 
@@ -455,7 +484,7 @@ export function setupMarks({ panes, notify, jump }) {
 
     let pointerDown;
     pane.container.addEventListener('pointerdown', event => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || isHandMode?.()) return;
       pointerDown = { x: event.clientX, y: event.clientY };
       if (areaPane !== pane) {
         pointerSelecting = true;
@@ -503,7 +532,7 @@ export function setupMarks({ panes, notify, jump }) {
       }
     });
     pane.container.addEventListener('click', event => {
-      if (!pointerDown || areaPane || !window.getSelection().isCollapsed || event.target.closest('a,button,input') ||
+      if (!pointerDown || areaPane || isHandMode?.() || !window.getSelection().isCollapsed || event.target.closest('a,button,input') ||
           Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y) > 4) return;
       const page = event.target.closest('.page');
       if (!page) return;
@@ -540,11 +569,6 @@ export function setupMarks({ panes, notify, jump }) {
       undo();
       return;
     }
-    if (event.key !== 'Escape' || dialog.open || !(areaPane || linkSource || selected)) return;
-    event.preventDefault();
-    dismissSelection(true);
-    setAreaPane(null);
-    setLinkSource(null);
   });
 
   publish();
@@ -556,6 +580,22 @@ export function setupMarks({ panes, notify, jump }) {
       if (linkSource && !pane.doc) setLinkSource(null);
       if (editing?.pane === pane && dialog.open) dialog.close();
       publish();
+    },
+    setHandMode(enabled) {
+      if (enabled) {
+        dismissSelection(true);
+        setAreaPane(null);
+      }
+    },
+    clearTransientMode() {
+      let cleared = false;
+      if (areaPane || linkSource || selected) {
+        dismissSelection(true);
+        setAreaPane(null);
+        setLinkSource(null);
+        cleared = true;
+      }
+      return cleared;
     },
   };
 }

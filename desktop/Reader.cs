@@ -129,7 +129,8 @@ internal sealed class Reader : Form
             library = candidate.Length > 0 ? candidate : Path.Combine(DataRoot, "library");
         }
         Directory.CreateDirectory(library);
-        foreach (int port in new[] { 49373, 49374, 49375, 49376, 49377 })
+        string lastError = "";
+        foreach (int port in new[] { 41373, 41374, 41375, 41376, 41377, 0 })
         {
             var start = new ProcessStartInfo(Path.Combine(app, "node.exe"), "server.mjs")
             {
@@ -143,24 +144,53 @@ internal sealed class Reader : Form
             start.EnvironmentVariables["LIBRARY_DIR"] = library;
             start.EnvironmentVariables.Remove("NODE_OPTIONS");
             start.EnvironmentVariables.Remove("NODE_PATH");
-            var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             var child = new Process { StartInfo = start, EnableRaisingEvents = true };
-            var uri = new UriBuilder("http", "127.0.0.1", port).Uri;
-            string message = "Parallel Reader is ready: " + uri.GetLeftPart(UriPartial.Authority);
-            child.OutputDataReceived += (sender, args) => { if (args.Data != null && args.Data.StartsWith(message, StringComparison.Ordinal)) ready.TrySetResult(true); };
-            child.ErrorDataReceived += (sender, args) => { if (args.Data != null) Debug.WriteLine(args.Data); };
-            child.Exited += (sender, args) => { ready.TrySetResult(false); };
+            const string prefix = "Parallel Reader is ready: ";
+            child.OutputDataReceived += (sender, args) =>
+            {
+                if (args.Data != null && args.Data.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    string candidateUrl = args.Data.Substring(prefix.Length).Trim();
+                    Uri parsed;
+                    if (Uri.TryCreate(candidateUrl, UriKind.Absolute, out parsed) &&
+                        parsed.Scheme == "http" &&
+                        parsed.Host == "127.0.0.1" &&
+                        parsed.Port > 0 &&
+                        (port == 0 || parsed.Port == port))
+                    {
+                        ready.TrySetResult(parsed.GetLeftPart(UriPartial.Authority) + "/");
+                    }
+                }
+            };
+            child.ErrorDataReceived += (sender, args) =>
+            {
+                if (args.Data != null)
+                {
+                    Debug.WriteLine(args.Data);
+                    if (args.Data.IndexOf("ExperimentalWarning", StringComparison.OrdinalIgnoreCase) < 0 &&
+                        args.Data.IndexOf("--trace-warnings", StringComparison.OrdinalIgnoreCase) < 0 &&
+                        args.Data.Trim().Length > 0)
+                    {
+                        lastError = args.Data.Trim();
+                    }
+                }
+            };
+            child.Exited += (sender, args) => { ready.TrySetResult(null); };
             server = child;
             child.Start();
             job.Add(child);
             child.BeginOutputReadLine();
             child.BeginErrorReadLine();
-            if (await Task.WhenAny(ready.Task, Task.Delay(7000)) == ready.Task && await ready.Task)
-                return uri.AbsoluteUri;
+            if (await Task.WhenAny(ready.Task, Task.Delay(7000)) == ready.Task)
+            {
+                string actualUrl = await ready.Task;
+                if (!String.IsNullOrEmpty(actualUrl)) return actualUrl;
+            }
             if (IsDisposed) throw new ObjectDisposedException("Reader");
             StopServer();
         }
-        throw new InvalidOperationException("本地阅读服务启动失败。");
+        throw new InvalidOperationException(String.IsNullOrEmpty(lastError) ? "本地阅读服务启动失败。" : "本地阅读服务启动失败：" + lastError);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
